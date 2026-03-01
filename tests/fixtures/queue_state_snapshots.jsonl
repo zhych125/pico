@@ -1,0 +1,2 @@
+{"state":"before","snapshot":[{"message_type":"steering","content":"interrupt-now"},{"message_type":"follow_up","content":"after-run"}]}
+{"state":"after","snapshot":[{"message_type":"follow_up","content":"after-run"}]}
