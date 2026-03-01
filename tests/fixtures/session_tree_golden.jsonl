@@ -1,0 +1,3 @@
+{"id":"n1","parent_id":null,"role":"user","content":"start","timestamp":"2026-03-01T00:00:00+00:00","label":"root"}
+{"id":"n2","parent_id":"n1","role":"assistant","content":"branch-a","timestamp":"2026-03-01T00:01:00+00:00","label":"bookmark-a"}
+{"id":"n3","parent_id":"n1","role":"assistant","content":"branch-b","timestamp":"2026-03-01T00:02:00+00:00","label":"bookmark-b"}
