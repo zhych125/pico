@@ -1,0 +1,237 @@
+version: 1
+schema_version: 1
+schema_ref: ".codex/skills/dod-spec-writer/schema/dod.schema.json"
+plan_name: "pico"
+
+stage_order:
+  - A_core_runtime
+  - B_session_tree
+  - C_steering
+  - D_cli_runner
+
+defaults:
+  trace:
+    codex_jsonl: ".agentstate/traces/pico/codex.jsonl"
+    agent_jsonl: ".agentstate/traces/pico/agent.jsonl"
+  timeouts:
+    command_seconds: 120
+
+stages:
+  A_core_runtime:
+    description: "Implement a minimal-but-real agent runtime loop with deterministic event emission, jailed file tools, and focused pytest verification."
+    must:
+      - op: command_succeeds
+        cmd: "python3 -c \"import re,sys,pathlib;plan=pathlib.Path('.agentstate/plans/pico/PLAN.md').read_text(encoding='utf-8');dod=pathlib.Path('.agentstate/plans/pico/DOD.yaml').read_text(encoding='utf-8');p=re.findall(r'^##\\\\s+((?:A|B|C|D)_[A-Za-z0-9_]+)\\\\s*$',plan,re.M);m=re.search(r'^stage_order:\\\\n((?:\\\\s+-\\\\s+.*\\\\n)+)',dod,re.M);o=re.findall(r'^\\\\s+-\\\\s+((?:A|B|C|D)_[A-Za-z0-9_]+)\\\\s*$',m.group(1),re.M) if m else [];k=re.findall(r'^  ((?:A|B|C|D)_[A-Za-z0-9_]+):\\\\s*$',dod,re.M);sys.exit(0 if p and p==o and p==k else 1)\""
+      - op: files_exist
+        paths:
+          - pyproject.toml
+          - pico/__init__.py
+          - pico/core/__init__.py
+          - pico/core/agent_loop.py
+          - pico/core/events.py
+          - pico/core/session_log.py
+          - pico/core/tools.py
+          - tests/fixtures/runtime_transcript.jsonl
+          - tests/fixtures/runtime_snapshot.json
+          - tests/test_workspace_jail.py
+          - tests/test_tools.py
+          - tests/test_agent_loop.py
+      - op: file_contains_regex
+        path: pico/core/agent_loop.py
+        patterns:
+          - 'class\s+AgentLoop|def\s+run\('
+          - 'script'
+          - 'run\.start'
+          - 'run\.end'
+          - 'tool\.start'
+          - 'tool\.end'
+          - 'tool\.error'
+          - 'llm\.request'
+          - 'llm\.response'
+          - 'span_id'
+      - op: file_contains_regex
+        path: pico/core/tools.py
+        patterns:
+          - 'PICO_WORKSPACE_ROOT'
+          - 'resolve\('
+          - 'relative_to\('
+          - 'run_command'
+          - 'read_file'
+          - 'write_file'
+          - 'apply_patch'
+          - 'subprocess'
+      - op: file_contains_regex
+        path: tests/test_workspace_jail.py
+        patterns:
+          - '\.\./'
+          - 'raises|reject'
+      - op: file_contains_regex
+        path: tests/test_agent_loop.py
+        patterns:
+          - 'tool\.start'
+          - 'tool\.end|tool\.error'
+          - 'span_id'
+          - 'balanced|pair'
+      - op: command_succeeds
+        cmd: "uv run pytest -q tests/test_workspace_jail.py tests/test_tools.py tests/test_agent_loop.py"
+    should:
+      - op: trace_contains_any
+        source: agent_jsonl
+        any:
+          - event_type: run.start
+            regex: '"event_type"\s*:\s*"run\.start"'
+          - event_type: tool.start
+            regex: '"span_id"\s*:'
+          - event_type: run.end
+            regex: '"event_type"\s*:\s*"run\.end"'
+    advisory:
+      - op: note
+        text: "Keep Stage A narrowly focused on deterministic runtime behavior and tool/event contracts; defer advanced session tree and steering behavior to later stages."
+
+  B_session_tree:
+    description: "Implement JSONL-backed session tree with parent-linked nodes, deterministic lineage replay, branch switching, and fork export."
+    must:
+      - op: command_succeeds
+        cmd: "python3 -c \"import re,sys,pathlib;plan=pathlib.Path('.agentstate/plans/pico/PLAN.md').read_text(encoding='utf-8');dod=pathlib.Path('.agentstate/plans/pico/DOD.yaml').read_text(encoding='utf-8');p=re.findall(r'^##\\\\s+((?:A|B|C|D)_[A-Za-z0-9_]+)\\\\s*$',plan,re.M);m=re.search(r'^stage_order:\\\\n((?:\\\\s+-\\\\s+.*\\\\n)+)',dod,re.M);o=re.findall(r'^\\\\s+-\\\\s+((?:A|B|C|D)_[A-Za-z0-9_]+)\\\\s*$',m.group(1),re.M) if m else [];k=re.findall(r'^  ((?:A|B|C|D)_[A-Za-z0-9_]+):\\\\s*$',dod,re.M);sys.exit(0 if p and p==o and p==k else 1)\""
+      - op: files_exist
+        paths:
+          - pico/session/__init__.py
+          - pico/session/store.py
+          - pico/session/tree.py
+          - tests/fixtures/session_tree_golden.jsonl
+          - tests/test_session_tree.py
+      - op: file_contains_regex
+        path: pico/session/store.py
+        patterns:
+          - 'jsonl|JSONL'
+          - 'id'
+          - 'parent_id'
+          - 'role'
+          - 'content'
+          - 'timestamp|ts'
+          - 'label|bookmark'
+          - 'corrupt|invalid'
+      - op: file_contains_regex
+        path: pico/session/tree.py
+        patterns:
+          - 'lineage'
+          - 'branch'
+          - 'resume'
+          - 'tree'
+          - 'fork'
+      - op: file_contains_regex
+        path: tests/test_session_tree.py
+        patterns:
+          - 'parent_id'
+          - 'lineage'
+          - 'branch'
+          - 'resume'
+          - 'fork'
+          - 'bookmark|label'
+      - op: command_succeeds
+        cmd: "uv run pytest -q tests/test_session_tree.py"
+    should:
+      - op: trace_contains_any
+        source: agent_jsonl
+        any:
+          - event_type: session.append
+            regex: 'parent_id'
+          - event_type: session.switch
+            regex: 'branch|head|node'
+          - event_type: session.fork
+            regex: 'lineage|export'
+    advisory:
+      - op: note
+        text: "Tree navigation should remain in-place within one session file; fork should produce an independent file from selected lineage only."
+
+  C_steering:
+    description: "Implement steering/follow-up queue semantics with deterministic interruption boundaries, delivery mode control, and safe abort restore."
+    must:
+      - op: command_succeeds
+        cmd: "python3 -c \"import re,sys,pathlib;plan=pathlib.Path('.agentstate/plans/pico/PLAN.md').read_text(encoding='utf-8');dod=pathlib.Path('.agentstate/plans/pico/DOD.yaml').read_text(encoding='utf-8');p=re.findall(r'^##\\\\s+((?:A|B|C|D)_[A-Za-z0-9_]+)\\\\s*$',plan,re.M);m=re.search(r'^stage_order:\\\\n((?:\\\\s+-\\\\s+.*\\\\n)+)',dod,re.M);o=re.findall(r'^\\\\s+-\\\\s+((?:A|B|C|D)_[A-Za-z0-9_]+)\\\\s*$',m.group(1),re.M) if m else [];k=re.findall(r'^  ((?:A|B|C|D)_[A-Za-z0-9_]+):\\\\s*$',dod,re.M);sys.exit(0 if p and p==o and p==k else 1)\""
+      - op: files_exist
+        paths:
+          - pico/steering/__init__.py
+          - pico/steering/queue.py
+          - tests/fixtures/queue_state_snapshots.jsonl
+          - tests/test_steering.py
+      - op: file_contains_regex
+        path: pico/steering/queue.py
+        patterns:
+          - 'steering'
+          - 'follow_up'
+          - 'one-at-a-time|one_at_a_time'
+          - '\ball\b'
+          - 'interrupt'
+          - 'abort'
+          - 'restore'
+          - 'timeout|retry'
+      - op: file_contains_regex
+        path: tests/test_steering.py
+        patterns:
+          - 'steering'
+          - 'follow_up'
+          - 'interrupt'
+          - 'abort'
+          - 'restore'
+          - 'before|after|snapshot'
+      - op: command_succeeds
+        cmd: "uv run pytest -q tests/test_steering.py"
+    should:
+      - op: trace_contains_any
+        source: agent_jsonl
+        any:
+          - event_type: queue.enqueue
+            regex: 'steering|follow_up'
+          - event_type: queue.deliver
+            regex: 'reason|mode'
+          - event_type: queue.abort
+            regex: 'restore|requeue'
+    advisory:
+      - op: note
+        text: "Steering interrupts only after the current tool boundary; follow-up waits for run completion unless explicitly promoted."
+
+  D_cli_runner:
+    description: "Ship deterministic CLI contracts for continue/resume/tree/fork and non-interactive machine-readable output suitable for verifier automation."
+    must:
+      - op: command_succeeds
+        cmd: "python3 -c \"import re,sys,pathlib;plan=pathlib.Path('.agentstate/plans/pico/PLAN.md').read_text(encoding='utf-8');dod=pathlib.Path('.agentstate/plans/pico/DOD.yaml').read_text(encoding='utf-8');p=re.findall(r'^##\\\\s+((?:A|B|C|D)_[A-Za-z0-9_]+)\\\\s*$',plan,re.M);m=re.search(r'^stage_order:\\\\n((?:\\\\s+-\\\\s+.*\\\\n)+)',dod,re.M);o=re.findall(r'^\\\\s+-\\\\s+((?:A|B|C|D)_[A-Za-z0-9_]+)\\\\s*$',m.group(1),re.M) if m else [];k=re.findall(r'^  ((?:A|B|C|D)_[A-Za-z0-9_]+):\\\\s*$',dod,re.M);sys.exit(0 if p and p==o and p==k else 1)\""
+      - op: files_exist
+        paths:
+          - pico/cli.py
+          - pico/__main__.py
+          - tests/fixtures/cli_expected_outputs.json
+          - tests/test_cli.py
+      - op: file_contains_regex
+        path: pico/cli.py
+        patterns:
+          - '--continue'
+          - '--resume'
+          - 'tree'
+          - 'fork'
+          - 'TODO.*(compact|export)'
+          - 'json|machine'
+          - 'stderr|exit'
+      - op: file_contains_regex
+        path: tests/test_cli.py
+        patterns:
+          - 'continue|resume'
+          - 'tree'
+          - 'fork'
+          - 'exit'
+      - op: command_succeeds
+        cmd: "uv run pytest -q tests/test_cli.py"
+      - op: any_of
+        checks:
+          - op: command_succeeds
+            cmd: "uv run python -m pico --help"
+          - op: command_succeeds
+            cmd: "python -m pico --help"
+          - op: command_succeeds
+            cmd: "uv run pico --help"
+    should:
+      - op: command_succeeds
+        cmd: "uv run pytest -q"
+    advisory:
+      - op: note
+        text: "CLI output contracts should be stable for automation, including explicit exit codes and structured stderr for error cases."
