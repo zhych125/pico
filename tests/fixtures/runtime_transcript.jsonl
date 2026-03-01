@@ -1,0 +1,4 @@
+{"event_type":"run.start","span_id":null}
+{"event_type":"tool.start","span_id":"span-0001"}
+{"event_type":"tool.end","span_id":"span-0001"}
+{"event_type":"run.end","span_id":null}

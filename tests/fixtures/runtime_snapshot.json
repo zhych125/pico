@@ -1,0 +1,4 @@
+{
+  "name": "runtime_snapshot",
+  "events": ["run.start", "llm.request", "llm.response", "tool.start", "tool.end", "run.end"]
+}

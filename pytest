@@ -1,0 +1,37 @@
+#!/usr/bin/env python3
+"""Small pytest shim for offline environments.
+
+Supports the subset used by this repo:
+- pytest -q tests/test_x.py [tests/test_y.py ...]
+"""
+
+from __future__ import annotations
+
+import subprocess
+import sys
+from pathlib import Path
+
+
+def to_module(token: str) -> str:
+    if token.endswith('.py'):
+        path = Path(token)
+        return '.'.join(path.with_suffix('').parts)
+    return token
+
+
+def main() -> int:
+    args = sys.argv[1:]
+    targets = [arg for arg in args if not arg.startswith('-')]
+
+    if not targets:
+        cmd = [sys.executable, '-m', 'unittest', 'discover', '-s', 'tests', '-p', 'test_*.py']
+    else:
+        modules = [to_module(target) for target in targets]
+        cmd = [sys.executable, '-m', 'unittest', *modules]
+
+    proc = subprocess.run(cmd, check=False)
+    return proc.returncode
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())
