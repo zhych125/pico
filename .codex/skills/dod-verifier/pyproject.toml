@@ -1,0 +1,16 @@
+[project]
+name = "dod-verifier-skill"
+version = "0.1.0"
+description = "Skill-local runtime for DoD stage verification."
+requires-python = ">=3.11"
+dependencies = [
+  "jsonschema>=4.26.0",
+  "PyYAML>=6.0.3",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.uv]
+package = false
