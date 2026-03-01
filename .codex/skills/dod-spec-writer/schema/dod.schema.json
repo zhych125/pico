@@ -1,0 +1,276 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "dod.schema.v1",
+  "title": "Definition of Done Schema (v1)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "schema_version",
+    "schema_ref",
+    "plan_name",
+    "stage_order",
+    "defaults",
+    "stages"
+  ],
+  "properties": {
+    "version": { "type": "integer", "const": 1 },
+    "schema_version": { "type": "integer", "const": 1 },
+    "schema_ref": {
+      "type": "string",
+      "const": ".codex/skills/dod-spec-writer/schema/dod.schema.json"
+    },
+    "plan_name": { "type": "string", "minLength": 1 },
+
+    "stage_order": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string", "minLength": 1 }
+    },
+
+    "defaults": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["trace", "timeouts"],
+      "properties": {
+        "trace": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["codex_jsonl"],
+          "properties": {
+            "codex_jsonl": { "type": "string", "minLength": 1 },
+            "agent_jsonl": { "type": "string", "minLength": 1 }
+          }
+        },
+        "timeouts": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["command_seconds"],
+          "properties": {
+            "command_seconds": { "type": "integer", "minimum": 1 }
+          }
+        }
+      }
+    },
+
+    "stages": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": { "$ref": "#/$defs/stageSpec" }
+    }
+  },
+
+  "$defs": {
+    "stageSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["description", "must"],
+      "properties": {
+        "description": { "type": "string", "minLength": 1 },
+
+        "must": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/mustCheck" }
+        },
+
+        "should": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/shouldCheck" }
+        },
+
+        "advisory": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/advisoryCheck" }
+        }
+      }
+    },
+
+    "mustCheck": {
+      "oneOf": [
+        { "$ref": "#/$defs/filesExist" },
+        { "$ref": "#/$defs/fileContainsRegex" },
+        { "$ref": "#/$defs/commandSucceeds" },
+        { "$ref": "#/$defs/anyOf" },
+        { "$ref": "#/$defs/traceInvariants" },
+        { "$ref": "#/$defs/plugin" },
+        { "$ref": "#/$defs/scenario" }
+      ]
+    },
+
+    "shouldCheck": {
+      "oneOf": [
+        { "$ref": "#/$defs/filesExist" },
+        { "$ref": "#/$defs/fileContainsRegex" },
+        { "$ref": "#/$defs/commandSucceeds" },
+        { "$ref": "#/$defs/anyOf" },
+        { "$ref": "#/$defs/traceInvariants" },
+        { "$ref": "#/$defs/plugin" },
+        { "$ref": "#/$defs/scenario" },
+        { "$ref": "#/$defs/traceContainsAny" }
+      ]
+    },
+
+    "advisoryCheck": {
+      "oneOf": [
+        { "$ref": "#/$defs/note" }
+      ]
+    },
+
+    "filesExist": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op", "paths"],
+      "properties": {
+        "op": { "type": "string", "const": "files_exist" },
+        "paths": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+
+    "fileContainsRegex": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op", "path", "patterns"],
+      "properties": {
+        "op": { "type": "string", "const": "file_contains_regex" },
+        "path": { "type": "string", "minLength": 1 },
+        "patterns": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+
+    "commandSucceeds": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op", "cmd"],
+      "properties": {
+        "op": { "type": "string", "const": "command_succeeds" },
+        "cmd": { "type": "string", "minLength": 1 },
+        "cwd": { "type": "string", "minLength": 1 },
+        "timeout_seconds": { "type": "integer", "minimum": 1 },
+        "env": {
+          "type": "object",
+          "additionalProperties": { "type": "string" }
+        }
+      }
+    },
+
+    "anyOf": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op", "checks"],
+      "properties": {
+        "op": { "type": "string", "const": "any_of" },
+        "checks": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "oneOf": [
+              { "$ref": "#/$defs/commandSucceeds" },
+              { "$ref": "#/$defs/filesExist" },
+              { "$ref": "#/$defs/fileContainsRegex" }
+            ]
+          }
+        }
+      }
+    },
+
+    "traceInvariants": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op", "source", "rules"],
+      "properties": {
+        "op": { "type": "string", "const": "trace_invariants" },
+        "source": {
+          "type": "string",
+          "enum": ["codex_jsonl", "agent_jsonl"]
+        },
+        "rules": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+
+    "traceContainsAny": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op", "source", "any"],
+      "properties": {
+        "op": { "type": "string", "const": "trace_contains_any" },
+        "source": {
+          "type": "string",
+          "enum": ["codex_jsonl", "agent_jsonl"]
+        },
+        "any": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["event_type", "regex"],
+            "properties": {
+              "event_type": { "type": "string", "minLength": 1 },
+              "tool_name": { "type": "string", "minLength": 1 },
+              "regex": { "type": "string", "minLength": 1 }
+            }
+          }
+        }
+      }
+    },
+
+    "plugin": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op", "name"],
+      "properties": {
+        "op": { "type": "string", "const": "plugin" },
+        "name": { "type": "string", "minLength": 1 },
+        "args": {
+          "type": "object",
+          "additionalProperties": true
+        }
+      }
+    },
+
+    "scenario": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op", "id"],
+      "properties": {
+        "op": { "type": "string", "const": "scenario" },
+        "id": { "type": "string", "minLength": 1 },
+        "fixture_dir": { "type": "string", "minLength": 1 },
+        "run": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "expect": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        }
+      }
+    },
+
+    "note": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op", "text"],
+      "properties": {
+        "op": { "type": "string", "const": "note" },
+        "text": { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}
